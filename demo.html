@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Digital Lending  -  AI Document Review</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f1f5f9;
+    color: #111827;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── NAV ──────────────────────────────────────────────── */
+  .nav {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 0 2rem;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .nav-brand { font-weight: 800; font-size: 1rem; color: #fff; letter-spacing: -0.02em; }
+  .nav-brand span { color: #818cf8; }
+  .nav-links { display: flex; gap: 1.5rem; font-size: 0.8rem; font-weight: 500; color: #94a3b8; }
+  .nav-links a { cursor: pointer; transition: color 0.15s; }
+  .nav-links a:hover, .nav-links a.active { color: #e2e8f0; }
+  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 1rem; }
+  .nav-user { font-size: 0.8rem; color: #94a3b8; }
+  .nav-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700; color: #fff;
+  }
+
+  /* ── LAYOUT ───────────────────────────────────────────── */
+  .page { flex: 1; display: flex; flex-direction: column; }
+
+  /* ── HEADER ───────────────────────────────────────────── */
+  .page-header {
+    background: #fff;
+    border-bottom: 1px solid #e5e7eb;
+    padding: 1.25rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .breadcrumb {
+    font-size: 0.72rem; color: #6b7280;
+    display: flex; gap: 0.375rem; align-items: center;
+    margin-bottom: 0.375rem;
+  }
+  .breadcrumb-sep { color: #d1d5db; }
+  .breadcrumb-current { color: #374151; font-weight: 500; }
+  .page-title {
+    font-size: 1.2rem; font-weight: 800; color: #111827;
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+  .ai-badge {
+    display: flex; align-items: center; gap: 0.375rem;
+    font-size: 0.72rem; font-weight: 600; color: #4f46e5;
+    background: #eef2ff; padding: 0.3rem 0.75rem; border-radius: 999px;
+  }
+  .status-chip {
+    font-size: 0.68rem; font-weight: 700;
+    padding: 0.2rem 0.65rem; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .status-chip.pending  { background: #fffbeb; color: #92400e; }
+  .status-chip.approved { background: #f0fdf4; color: #166534; }
+
+  /* ── MAIN CONTENT ─────────────────────────────────────── */
+  .content { padding: 1.5rem 2rem 160px; flex: 1; }
+
+  /* ── ALERT BAR ────────────────────────────────────────── */
+  .alert-bar {
+    display: flex; align-items: flex-start; gap: 0.75rem;
+    padding: 0.875rem 1.25rem; border-radius: 10px;
+    margin-bottom: 1.25rem; font-size: 0.875rem;
+    border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b;
+  }
+  .alert-bar.hidden { display: none; }
+  .alert-bar.success { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+
+  /* ── SECTION CARD ─────────────────────────────────────── */
+  .card {
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden;
+    margin-bottom: 1.25rem;
+  }
+  .card-header {
+    padding: 1.25rem 1.5rem; border-bottom: 1px solid #f3f4f6;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .card-title { font-size: 0.95rem; font-weight: 700; color: #111827; }
+  .card-sub   { font-size: 0.78rem; color: #6b7280; margin-top: 0.2rem; }
+
+  /* ── TABLE ────────────────────────────────────────────── */
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th {
+    background: #1a2332; color: #e2e8f0;
+    padding: 0.7rem 1rem; text-align: left;
+    font-weight: 600; font-size: 0.72rem;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  td { padding: 0.75rem 1rem; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
+  tr:hover td { background: #f8fafc; }
+  tr.flag-high td { border-left: 3px solid #ef4444; }
+  tr.flag-medium td { border-left: 3px solid #f59e0b; }
+  tr.row-accepted td { background: #f0fdf4 !important; }
+  tr.row-edited td { background: #fffbeb !important; }
+  tr.row-rejected td { background: #fef2f2 !important; opacity: 0.7; }
+
+  .field-label { font-weight: 600; color: #374151; white-space: nowrap; }
+  .req-badge {
+    display: block; font-size: 0.62rem; font-weight: 500;
+    color: #ef4444; text-transform: uppercase; letter-spacing: 0.05em;
+    margin-top: 0.1rem;
+  }
+
+  /* ── DISCREPANCY BADGE ────────────────────────────────── */
+  .disc-badge {
+    display: inline-flex; flex-direction: column; gap: 0.1rem;
+    padding: 0.25rem 0.6rem; border-radius: 6px;
+    font-size: 0.68rem; font-weight: 600; cursor: help;
+  }
+  .disc-badge.high   { background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; }
+  .disc-badge.medium { background: #fffbeb; color: #d97706; border: 1px solid #fcd34d; }
+  .disc-badge .sev { text-transform: uppercase; letter-spacing: 0.05em; }
+  .disc-badge .typ { font-weight: 400; font-size: 0.62rem; }
+  .disc-badge .pct { font-size: 0.62rem; opacity: 0.75; }
+  .ok-badge { color: #10b981; font-size: 0.78rem; font-weight: 600; }
+
+  /* ── ACTION BUTTONS ───────────────────────────────────── */
+  .actions { display: flex; gap: 0.35rem; }
+  .btn {
+    padding: 0.25rem 0.6rem; border: 1px solid transparent;
+    border-radius: 5px; font-size: 0.72rem; font-weight: 600;
+    cursor: pointer; transition: all 0.12s;
+  }
+  .btn-accept { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+  .btn-accept:hover, .btn-accept.active { background: #16a34a; color: #fff; }
+  .btn-edit   { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+  .btn-edit:hover, .btn-edit.active   { background: #d97706; color: #fff; }
+  .btn-reject { background: #fef2f2; color: #991b1b; border-color: #fca5a5; }
+  .btn-reject:hover, .btn-reject.active { background: #dc2626; color: #fff; }
+
+  .edited-val {
+    display: block; font-size: 0.72rem; color: #d97706;
+    margin-top: 0.2rem; font-style: italic;
+  }
+
+  /* ── INLINE EDIT ──────────────────────────────────────── */
+  .edit-row td { background: #fffbeb !important; }
+  .edit-input {
+    width: 160px; padding: 0.3rem 0.5rem;
+    border: 2px solid #3b82f6; border-radius: 4px;
+    font-size: 0.85rem;
+  }
+  .btn-confirm { background: #10b981; color: #fff; border-color: #10b981; }
+  .btn-cancel  { background: #6b7280; color: #fff; border-color: #6b7280; }
+
+  /* ── APPROVAL PANEL ───────────────────────────────────── */
+  .approval-panel {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff; border-top: 2px solid #e5e7eb;
+    box-shadow: 0 -4px 24px rgba(0,0,0,0.1);
+    padding: 1.25rem 2rem; z-index: 50;
+    display: flex; flex-direction: column; gap: 1rem;
+  }
+
+  .risk-row {
+    display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: 1rem;
+  }
+  .risk-badges { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+  .risk-badge {
+    display: flex; align-items: center; gap: 0.4rem;
+    padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.78rem;
+  }
+  .risk-badge .cnt { font-weight: 800; font-size: 0.95rem; }
+  .risk-badge .lbl { font-weight: 500; }
+  .risk-badge.high   { background: #fef2f2; color: #dc2626; }
+  .risk-badge.medium { background: #fffbeb; color: #d97706; }
+  .risk-badge.low    { background: #eff6ff; color: #2563eb; }
+  .risk-badge.clean  { background: #f0fdf4; color: #16a34a; }
+  .conf-chip {
+    font-size: 0.72rem; font-weight: 700;
+    padding: 0.2rem 0.65rem; border-radius: 999px;
+    background: #f0fdf4; color: #166534;
+  }
+
+  .high-warn {
+    padding: 0.55rem 0.875rem; background: #fef2f2;
+    border: 1px solid #fca5a5; border-radius: 6px;
+    color: #991b1b; font-size: 0.78rem;
+    display: flex; align-items: flex-start; gap: 0.5rem;
+  }
+  .high-warn.hidden { display: none; }
+
+  .bottom-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .notes-input {
+    flex: 1; min-width: 200px;
+    padding: 0.45rem 0.75rem; border: 1px solid #d1d5db;
+    border-radius: 6px; font-size: 0.85rem; font-family: inherit;
+  }
+  .notes-input:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+
+  .dec-btn {
+    display: flex; align-items: center; gap: 0.45rem;
+    padding: 0.6rem 1.5rem; border: none; border-radius: 8px;
+    font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .dec-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .dec-btn.approve  { background: #16a34a; color: #fff; }
+  .dec-btn.approve:hover:not(:disabled) { background: #15803d; transform: translateY(-1px); }
+  .dec-btn.reject   { background: #fff; color: #dc2626; border: 2px solid #fca5a5; }
+  .dec-btn.reject:hover:not(:disabled)  { background: #fef2f2; }
+
+  /* ── OUTCOME BANNER ───────────────────────────────────── */
+  .outcome-banner {
+    display: none; padding: 1rem 1.5rem; border-radius: 10px;
+    align-items: center; gap: 1rem; font-size: 0.9rem;
+  }
+  .outcome-banner.show { display: flex; }
+  .outcome-banner.approved { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+  .outcome-banner.rejected { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
+  .outcome-icon { font-size: 1.75rem; }
+  .outcome-title { font-weight: 800; }
+  .outcome-sub { font-size: 0.78rem; margin-top: 0.2rem; opacity: 0.8; }
+
+  /* ── PIPELINE SIDEBAR WIDGET ──────────────────────────── */
+  .top-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; margin-bottom: 1.25rem; }
+  @media (max-width: 900px) { .top-grid { grid-template-columns: 1fr; } }
+
+  .stat-card {
+    background: #fff; border-radius: 12px; padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .stat-label { font-size: 0.72rem; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value { font-size: 1.75rem; font-weight: 800; color: #111827; margin: 0.25rem 0; }
+  .stat-sub   { font-size: 0.75rem; color: #9ca3af; }
+
+  .meta-card {
+    background: #fff; border-radius: 12px; padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .meta-title { font-size: 0.78rem; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.875rem; }
+  .meta-row { display: flex; justify-content: space-between; padding: 0.35rem 0; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; }
+  .meta-row:last-child { border: none; }
+  .meta-key { color: #6b7280; }
+  .meta-val { font-weight: 600; color: #111827; }
+
+  /* ── PROCESSING OVERLAY ───────────────────────────────── */
+  #processing-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(15,23,42,0.7); z-index: 200;
+    align-items: center; justify-content: center; flex-direction: column; gap: 1rem;
+  }
+  #processing-overlay.show { display: flex; }
+  .spinner-xl {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 5px solid rgba(255,255,255,0.2);
+    border-top-color: #818cf8;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .proc-text { color: #fff; font-weight: 700; font-size: 1rem; text-align: center; }
+  .proc-sub { color: #94a3b8; font-size: 0.8rem; text-align: center; }
+
+  /* ── STEP INDICATOR ───────────────────────────────────── */
+  .pipeline-steps {
+    display: flex; align-items: center; gap: 0;
+    margin-bottom: 1.5rem; background: #fff;
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .step {
+    flex: 1; padding: 0.75rem 1rem; font-size: 0.72rem; font-weight: 600;
+    color: #9ca3af; border-right: 1px solid #f3f4f6;
+    text-align: center; position: relative;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .step:last-child { border: none; }
+  .step.done  { color: #10b981; background: #f0fdf4; }
+  .step.active{ color: #4f46e5; background: #eef2ff; font-weight: 700; }
+  .step .step-num {
+    display: block; font-size: 1rem; margin-bottom: 0.1rem;
+  }
+
+  /* ── TOASTS ───────────────────────────────────────────── */
+  .toast-area { position: fixed; top: 72px; right: 1.5rem; z-index: 300; display: flex; flex-direction: column; gap: 0.5rem; }
+  .toast {
+    padding: 0.75rem 1.25rem; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15); animation: slideIn 0.2s ease;
+    max-width: 320px;
+  }
+  .toast.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+  .toast.info    { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  @keyframes slideIn { from { opacity:0; transform: translateX(20px); } to { opacity:1; transform: translateX(0); } }
+</style>
+</head>
+<body>
+
+<!-- ── NAV ──────────────────────────────────────────────────── -->
+<nav class="nav">
+  <div class="nav-brand">Digital<span>Lending</span></div>
+  <div class="nav-links">
+    <a>Pipeline</a>
+    <a>Applications</a>
+    <a class="active">Document Review</a>
+    <a>Reports</a>
+  </div>
+  <div class="nav-right">
+    <span class="nav-user">Sarah Kim · Loan Officer</span>
+    <div class="nav-avatar">SK</div>
+  </div>
+</nav>
+
+<!-- ── PAGE ─────────────────────────────────────────────────── -->
+<div class="page">
+  <header class="page-header">
+    <div>
+      <div class="breadcrumb">
+        <span>Pipeline</span><span class="breadcrumb-sep">›</span>
+        <span>Application APP-2025-0847</span><span class="breadcrumb-sep">›</span>
+        <span class="breadcrumb-current">AI Document Review</span>
+      </div>
+      <div class="page-title">
+        Pay Stub Extraction Review
+        <span class="status-chip pending" id="status-chip">PENDING REVIEW</span>
+      </div>
+    </div>
+    <div class="ai-badge">⚡ AI-Assisted Review · GPT-4o</div>
+  </header>
+
+  <div class="content">
+
+    <!-- ── PIPELINE STEPS ─────────────────────────────────── -->
+    <div class="pipeline-steps">
+      <div class="step done"><span class="step-num">✓</span>Document Upload</div>
+      <div class="step done"><span class="step-num">✓</span>PII Redaction</div>
+      <div class="step done"><span class="step-num">✓</span>LLM Extraction</div>
+      <div class="step active"><span class="step-num">→</span>Officer Review</div>
+      <div class="step"><span class="step-num">5</span>Underwriting</div>
+    </div>
+
+    <!-- ── TOP GRID ───────────────────────────────────────── -->
+    <div class="top-grid">
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem;">
+        <div class="stat-card">
+          <div class="stat-label">Annualised Income</div>
+          <div class="stat-value">$85,000</div>
+          <div class="stat-sub">Extracted from pay stub</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Self-Reported</div>
+          <div class="stat-value" style="color:#d97706;">$92,000</div>
+          <div class="stat-sub">From loan application</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Discrepancy</div>
+          <div class="stat-value" style="color:#dc2626;">8.3%</div>
+          <div class="stat-sub">Exceeds 5% threshold</div>
+        </div>
+      </div>
+      <div class="meta-card">
+        <div class="meta-title">Application Details</div>
+        <div class="meta-row"><span class="meta-key">Applicant</span><span class="meta-val">James R. Thornton</span></div>
+        <div class="meta-row"><span class="meta-key">Document</span><span class="meta-val">pay_stub_june25.pdf</span></div>
+        <div class="meta-row"><span class="meta-key">AI Confidence</span><span class="meta-val">92%</span></div>
+        <div class="meta-row"><span class="meta-key">PII Tokens Redacted</span><span class="meta-val">6</span></div>
+        <div class="meta-row"><span class="meta-key">Job ID</span><span class="meta-val" style="font-size:0.7rem; font-family:monospace;">a3f1b2c9-d...</span></div>
+      </div>
+    </div>
+
+    <!-- ── ALERT BAR ──────────────────────────────────────── -->
+    <div class="alert-bar" id="alert-bar">
+      <span style="font-size:1rem;">🚨</span>
+      <div><strong>Action Required:</strong> 2 high-severity discrepancies detected. Review all flagged fields before approving.</div>
+    </div>
+
+    <!-- ── COMPARISON TABLE ───────────────────────────────── -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Extracted Field Review</div>
+          <div class="card-sub">Review each AI-extracted field. Accept, correct, or reject before approving for underwriting.</div>
+        </div>
+        <button class="btn btn-accept" onclick="acceptAll()" style="padding: 0.4rem 1rem; font-size:0.78rem;">Accept All Clean</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>AI Extracted</th>
+            <th>Self-Reported</th>
+            <th>Discrepancy</th>
+            <th>Officer Action</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <!-- rows injected by JS -->
+        </tbody>
+      </table>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /page -->
+
+<!-- ── APPROVAL PANEL ────────────────────────────────────────── -->
+<div class="approval-panel" id="approval-panel">
+
+  <div class="risk-row">
+    <div class="risk-badges">
+      <span style="font-size:0.72rem; font-weight:700; color:#374151; text-transform:uppercase; letter-spacing:.05em;">Risk Summary</span>
+      <div class="risk-badge high"><span class="cnt">2</span><span class="lbl">High</span></div>
+      <div class="risk-badge medium"><span class="cnt">1</span><span class="lbl">Medium</span></div>
+      <div class="risk-badge low"><span class="cnt">0</span><span class="lbl">Low</span></div>
+    </div>
+    <span class="conf-chip">AI Confidence: 92%</span>
+  </div>
+
+  <div class="high-warn" id="high-warn">
+    <span>⚠</span>
+    <span id="high-warn-text">2 high-severity flag(s) require your review before approval. Please accept, edit, or reject the flagged fields above.</span>
+  </div>
+
+  <!-- Outcome banner (shown after approval) -->
+  <div class="outcome-banner" id="outcome-banner">
+    <span class="outcome-icon" id="outcome-icon">✓</span>
+    <div>
+      <div class="outcome-title" id="outcome-title">Approved  -  data submitted to underwriting</div>
+      <div class="outcome-sub" id="outcome-sub"></div>
+    </div>
+  </div>
+
+  <div class="bottom-row" id="decision-row">
+    <input class="notes-input" id="notes-input" placeholder="Loan officer notes (optional)…" />
+    <button class="dec-btn approve" id="btn-approve" onclick="submitApproval()" disabled>
+      ✓ Approve
+    </button>
+    <button class="dec-btn reject" onclick="submitReject()">
+      ✕ Reject  -  Manual Review
+    </button>
+  </div>
+
+</div>
+
+<!-- ── PROCESSING OVERLAY ────────────────────────────────────── -->
+<div id="processing-overlay">
+  <div class="spinner-xl"></div>
+  <div class="proc-text" id="proc-text">AI Extraction in Progress</div>
+  <div class="proc-sub" id="proc-sub">Redacting PII… sending to GPT-4o…</div>
+</div>
+
+<!-- ── TOAST AREA ────────────────────────────────────────────── -->
+<div class="toast-area" id="toast-area"></div>
+
+<script>
+// ── DATA MODEL ────────────────────────────────────────────────
+
+const FIELDS = [
+  {
+    name: 'employerName',
+    label: 'Employer Name',
+    extracted: 'Meridian Financial Group LLC',
+    reported: 'Meridian Financial Corp',
+    discrepancy: { type: 'EMPLOYER_NAME_MISMATCH', label: 'Employer Mismatch', severity: 'high', description: 'Extracted employer "Meridian Financial Group LLC" does not match self-reported "Meridian Financial Corp"', pct: null },
+  },
+  {
+    name: 'grossPay',
+    label: 'Gross Pay (Period)',
+    extracted: '$3,269.23',
+    reported: '$3,538.46',
+    discrepancy: { type: 'INCOME_MISMATCH', label: 'Income Mismatch', severity: 'high', description: 'Annualised extracted income ($85,000) differs from self-reported income ($92,000) by 8.3%', pct: '8.3%' },
+  },
+  {
+    name: 'ytdGrossEarnings',
+    label: 'YTD Gross Earnings',
+    extracted: '$45,769.22',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'payFrequency',
+    label: 'Pay Frequency',
+    extracted: 'BIWEEKLY',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'payPeriodStart',
+    label: 'Pay Period Start',
+    extracted: '2025-06-16',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'payPeriodEnd',
+    label: 'Pay Period End',
+    extracted: '2025-06-29',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'payDate',
+    label: 'Pay Date',
+    extracted: '2025-07-05',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'netPay',
+    label: 'Net Pay (Period)',
+    extracted: '$2,471.15',
+    reported: null,
+    discrepancy: { type: 'LOW_CONFIDENCE', label: 'Low Confidence', severity: 'medium', description: 'Net pay figure had partial occlusion  -  confidence 67% on this field', pct: null },
+  },
+  {
+    name: 'employerId',
+    label: 'Employer EIN',
+    extracted: '47-1234567',
+    reported: null,
+    discrepancy: null,
+  },
+  {
+    name: 'ytdNetEarnings',
+    label: 'YTD Net Earnings',
+    extracted: '$34,589.80',
+    reported: null,
+    discrepancy: null,
+  },
+];
+
+// Row state
+const state = {};
+FIELDS.forEach(f => {
+  state[f.name] = { action: null, editedValue: null };
+});
+
+// ── RENDER TABLE ──────────────────────────────────────────────
+
+function render() {
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = '';
+
+  FIELDS.forEach(field => {
+    const s = state[field.name];
+    const tr = document.createElement('tr');
+
+    // Row classes
+    let cls = '';
+    if (field.discrepancy?.severity === 'high')   cls = 'flag-high';
+    if (field.discrepancy?.severity === 'medium') cls = 'flag-medium';
+    if (s.action === 'ACCEPTED') cls += ' row-accepted';
+    if (s.action === 'EDITED')   cls += ' row-edited';
+    if (s.action === 'REJECTED') cls += ' row-rejected';
+    tr.className = cls.trim();
+
+    // Field label
+    const tdLabel = `<td class="field-label">
+      ${field.label}
+      ${field.discrepancy?.severity === 'high' ? '<span class="req-badge">Required Review</span>' : ''}
+    </td>`;
+
+    // Extracted value
+    let extractedCell = '';
+    if (s.action === 'EDITED') {
+      extractedCell = `<td>
+        <span>${field.extracted}</span>
+        <span class="edited-val">✎ Corrected: ${s.editedValue}</span>
+      </td>`;
+    } else {
+      extractedCell = `<td><span class="value">${field.extracted ?? ' - '}</span></td>`;
+    }
+
+    // Reported value
+    const reportedCell = `<td><span style="color:${field.reported ? '#111827' : '#d1d5db'}">${field.reported ?? ' - '}</span></td>`;
+
+    // Discrepancy
+    let discCell = '<td><span class="ok-badge">✓ OK</span></td>';
+    if (field.discrepancy) {
+      const d = field.discrepancy;
+      discCell = `<td>
+        <div class="disc-badge ${d.severity}" title="${d.description}">
+          <span class="sev">${d.severity.toUpperCase()}</span>
+          <span class="typ">${d.label}</span>
+          ${d.pct ? `<span class="pct">${d.pct} off</span>` : ''}
+        </div>
+      </td>`;
+    }
+
+    // Actions
+    const actionCell = `<td>
+      <div class="actions">
+        <button class="btn btn-accept ${s.action === 'ACCEPTED' ? 'active' : ''}"
+          onclick="acceptField('${field.name}')">Accept</button>
+        <button class="btn btn-edit ${s.action === 'EDITED' ? 'active' : ''}"
+          onclick="openEdit('${field.name}')">Edit</button>
+        <button class="btn btn-reject ${s.action === 'REJECTED' ? 'active' : ''}"
+          onclick="rejectField('${field.name}')">Reject</button>
+      </div>
+    </td>`;
+
+    tr.innerHTML = tdLabel + extractedCell + reportedCell + discCell + actionCell;
+    tbody.appendChild(tr);
+  });
+
+  updateApproveButton();
+}
+
+// ── FIELD ACTIONS ─────────────────────────────────────────────
+
+function acceptField(name) {
+  state[name] = { action: 'ACCEPTED', editedValue: null };
+  toast(`Field "${FIELDS.find(f=>f.name===name).label}" accepted`, 'success');
+  render();
+}
+
+function rejectField(name) {
+  state[name] = { action: 'REJECTED', editedValue: null };
+  toast(`Field "${FIELDS.find(f=>f.name===name).label}" rejected  -  will not flow to underwriting`, 'info');
+  render();
+}
+
+function openEdit(name) {
+  const field = FIELDS.find(f => f.name === name);
+  const current = state[name].editedValue ?? field.extracted;
+
+  const tbody = document.getElementById('table-body');
+  const rows = tbody.querySelectorAll('tr');
+  const idx = FIELDS.indexOf(field);
+
+  // Replace row with edit row
+  const tr = rows[idx];
+  tr.className = 'edit-row';
+  tr.innerHTML = `
+    <td class="field-label">${field.label}</td>
+    <td colspan="2">
+      <input class="edit-input" id="edit-input-${name}" value="${current}" />
+    </td>
+    <td></td>
+    <td>
+      <div class="actions">
+        <button class="btn btn-confirm" onclick="confirmEdit('${name}')">✓ Save</button>
+        <button class="btn btn-cancel"  onclick="cancelEdit('${name}')">✕</button>
+      </div>
+    </td>
+  `;
+  document.getElementById(`edit-input-${name}`)?.focus();
+}
+
+function confirmEdit(name) {
+  const val = document.getElementById(`edit-input-${name}`)?.value;
+  if (!val?.trim()) { cancelEdit(name); return; }
+  state[name] = { action: 'EDITED', editedValue: val };
+  toast(`Field "${FIELDS.find(f=>f.name===name).label}" corrected to: ${val}`, 'success');
+  render();
+}
+
+function cancelEdit(name) {
+  render();
+}
+
+function acceptAll() {
+  FIELDS.forEach(f => {
+    if (!f.discrepancy) state[f.name] = { action: 'ACCEPTED', editedValue: null };
+  });
+  toast('All clean fields accepted', 'success');
+  render();
+}
+
+// ── APPROVE BUTTON GUARD ──────────────────────────────────────
+
+function updateApproveButton() {
+  const highFields = FIELDS.filter(f => f.discrepancy?.severity === 'high');
+  const allHighAddressed = highFields.every(f => state[f.name].action !== null);
+
+  const btn = document.getElementById('btn-approve');
+  const warn = document.getElementById('high-warn');
+  const warnText = document.getElementById('high-warn-text');
+
+  btn.disabled = !allHighAddressed;
+
+  const unaddressed = highFields.filter(f => state[f.name].action === null).length;
+  if (unaddressed > 0) {
+    warn.classList.remove('hidden');
+    warnText.textContent = `${unaddressed} high-severity flag(s) require your review before approval. Please accept, edit, or reject the flagged fields above.`;
+  } else {
+    warn.classList.add('hidden');
+  }
+
+  const hasEdits = Object.values(state).some(s => s.action === 'EDITED');
+  btn.textContent = hasEdits ? '✓ Approve with Edits' : '✓ Approve';
+}
+
+// ── APPROVAL SUBMISSION ───────────────────────────────────────
+
+function submitApproval() {
+  showProcessing('Submitting to Application Service…', 'Forwarding approved data to underwriting pipeline…');
+  setTimeout(() => {
+    hideProcessing();
+    showOutcome('approved');
+    document.getElementById('status-chip').textContent = 'APPROVED';
+    document.getElementById('status-chip').className = 'status-chip approved';
+    document.getElementById('alert-bar').classList.add('hidden');
+    document.getElementById('decision-row').style.display = 'none';
+    document.getElementById('high-warn').classList.add('hidden');
+    // Advance pipeline step
+    document.querySelectorAll('.step')[3].className = 'step done';
+    document.querySelectorAll('.step')[4].className = 'step active';
+    toast('✓ Approved data sent to underwriting', 'success');
+  }, 2200);
+}
+
+function submitReject() {
+  showProcessing('Submitting rejection…', 'Application queued for manual review…');
+  setTimeout(() => {
+    hideProcessing();
+    showOutcome('rejected');
+    document.getElementById('status-chip').textContent = 'REJECTED';
+    document.getElementById('status-chip').className = 'status-chip pending';
+    document.getElementById('decision-row').style.display = 'none';
+    document.getElementById('high-warn').classList.add('hidden');
+  }, 1400);
+}
+
+function showOutcome(type) {
+  const banner = document.getElementById('outcome-banner');
+  const icon  = document.getElementById('outcome-icon');
+  const title = document.getElementById('outcome-title');
+  const sub   = document.getElementById('outcome-sub');
+  const notes = document.getElementById('notes-input').value;
+
+  banner.className = `outcome-banner show ${type}`;
+  if (type === 'approved') {
+    icon.textContent = '✓';
+    const hasEdits = Object.values(state).some(s => s.action === 'EDITED');
+    title.textContent = hasEdits
+      ? 'Approved with Edits  -  corrected data submitted to underwriting'
+      : 'Approved  -  extracted data submitted to underwriting';
+  } else {
+    icon.textContent = '✕';
+    title.textContent = 'Rejected  -  application queued for manual document review';
+  }
+  sub.textContent = notes ? `Officer note: "${notes}"` : '';
+}
+
+// ── PROCESSING OVERLAY ────────────────────────────────────────
+
+function showProcessing(title, sub) {
+  document.getElementById('proc-text').textContent = title;
+  document.getElementById('proc-sub').textContent = sub;
+  document.getElementById('processing-overlay').classList.add('show');
+}
+
+function hideProcessing() {
+  document.getElementById('processing-overlay').classList.remove('show');
+}
+
+// ── TOAST ─────────────────────────────────────────────────────
+
+function toast(msg, type = 'info') {
+  const area = document.getElementById('toast-area');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+// ── DEMO: simulate extraction on load ────────────────────────
+
+window.addEventListener('DOMContentLoaded', () => {
+  showProcessing('AI Extraction in Progress', 'Redacting PII  -  sending to GPT-4o…');
+
+  setTimeout(() => {
+    document.getElementById('proc-sub').textContent = '✓ PII redacted (6 tokens)  -  LLM processing…';
+  }, 700);
+  setTimeout(() => {
+    document.getElementById('proc-sub').textContent = '✓ LLM response received  -  running discrepancy detection…';
+  }, 1600);
+  setTimeout(() => {
+    document.getElementById('proc-sub').textContent = '✓ 3 discrepancies flagged  -  ready for review';
+  }, 2400);
+  setTimeout(() => {
+    hideProcessing();
+    render();
+    toast('Extraction complete  -  3 discrepancies found (2 HIGH)', 'info');
+  }, 3000);
+});
+</script>
+</body>
+</html>

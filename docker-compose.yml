@@ -1,0 +1,65 @@
+version: '3.9'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Digital Lending  -  GenAI POC Local Development Stack
+#
+# Starts:
+#   postgres        -  shared RDS-equivalent for the extraction service
+#   ai-extraction   -  Spring Boot 3 service (mock LLM profile active by default)
+#
+# The Angular frontend runs separately via `npm start` (hot-reload dev server).
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL ───────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: lending-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lending_extraction
+      POSTGRES_USER: lending
+      POSTGRES_PASSWORD: lending
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lending -d lending_extraction"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── AI Extraction Service ────────────────────────────────
+  ai-extraction:
+    build:
+      context: ./backend/ai-extraction-service
+      dockerfile: Dockerfile
+    container_name: ai-extraction-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: mock
+      DB_URL: jdbc:postgresql://postgres:5432/lending_extraction
+      DB_USER: lending
+      DB_PASSWORD: lending
+      # Set LLM_PROVIDER=openai and LLM_API_KEY=<key> to use real LLM
+      LLM_PROVIDER: mock
+      LLM_API_KEY: ""
+      LLM_MODEL: gpt-4o
+      # Stub downstream services  -  set real URLs to test integration
+      DOCUMENT_SERVICE_URL: http://host.docker.internal:8082
+      APPLICATION_SERVICE_URL: http://host.docker.internal:8081
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

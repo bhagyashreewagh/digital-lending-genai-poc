@@ -1,0 +1,79 @@
+server:
+  port: 8083
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: ai-extraction-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lending_extraction}
+    username: ${DB_USER:lending}
+    password: ${DB_PASSWORD:lending}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${AUTH_ISSUER_URI:http://localhost:8080/auth/realms/lending}
+
+llm:
+  provider: ${LLM_PROVIDER:mock}        # mock | openai | anthropic
+  api-key: ${LLM_API_KEY:}
+  model: ${LLM_MODEL:gpt-4o}
+  base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
+  timeout-seconds: 30
+  max-retries: 2
+  temperature: 0.1                       # Low temp = deterministic, factual extraction
+
+services:
+  document-service:
+    base-url: ${DOCUMENT_SERVICE_URL:http://localhost:8082}
+    timeout-seconds: 10
+  application-service:
+    base-url: ${APPLICATION_SERVICE_URL:http://localhost:8081}
+    timeout-seconds: 10
+
+extraction:
+  discrepancy:
+    income-tolerance-pct: 5.0           # Flag if extracted income differs from reported by >5%
+    max-confidence-threshold: 0.6       # Flag extraction if confidence < 0.6
+  pii:
+    audit-log-redactions: true           # Log each redaction event for compliance audit trail
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.digitalending: DEBUG
+    org.springframework.security: WARN
